@@ -1,4 +1,5 @@
 using NugetScope.Core.Analysis;
+using NugetScope.Core.Packages;
 using NugetScope.Core.Solutions;
 using NugetScope.Core.Updates;
 using NugetScope.Tui.Dialogs;
@@ -68,6 +69,85 @@ internal sealed class PackageUpdateFlow(IApplication app, IPackageVersionSource 
         }
     }
 
+    /// <summary>Plans several package updates and applies them only after one combined confirmation.</summary>
+    public async Task<bool> RunBulkAsync(
+        IReadOnlyList<PackageSummary> candidates,
+        PackageChecks completedChecks,
+        string solutionDirectory,
+        Action<string?> setBusy)
+    {
+        try
+        {
+            IReadOnlyList<PackageSummary>? selected = await app.InvokeAsync(() =>
+            {
+                setBusy(null);
+                return PickPackages(candidates, completedChecks);
+            }).ConfigureAwait(false);
+
+            if (selected is not { Count: > 0 })
+            {
+                return false;
+            }
+
+            var plans = new List<PackageUpdatePlan>();
+            foreach (PackageSummary package in selected)
+            {
+                IReadOnlyList<ProjectInfo> projects = package.Usages
+                    .Where(usage => !usage.IsTransitive)
+                    .Select(usage => usage.Project)
+                    .Distinct()
+                    .ToList();
+
+                await app.InvokeAsync(() => setBusy($"Fetching versions of {package.Id}...")).ConfigureAwait(false);
+                PackageVersionList versions = await versionSource.GetVersionsAsync(package.Id, solutionDirectory).ConfigureAwait(false);
+
+                string? target = await app.InvokeAsync(() =>
+                {
+                    setBusy(null);
+                    return PickVersion(package, projects, versions);
+                }).ConfigureAwait(false);
+
+                if (target is null)
+                {
+                    return false;
+                }
+
+                await app.InvokeAsync(() => setBusy($"Finding where {package.Id} versions are set...")).ConfigureAwait(false);
+                plans.Add(await planner.PlanAsync(package, projects, target).ConfigureAwait(false));
+            }
+
+            bool confirmed = await app.InvokeAsync(() =>
+            {
+                setBusy(null);
+                return ConfirmBulk(plans, solutionDirectory);
+            }).ConfigureAwait(false);
+
+            if (!confirmed)
+            {
+                return false;
+            }
+
+            PackageUpdater.Apply(plans);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            await app.InvokeAsync(() =>
+            {
+                setBusy(null);
+                MessageBox.ErrorQuery(app, "Bulk update failed", ex.Message, "_OK");
+            }).ConfigureAwait(false);
+            return false;
+        }
+    }
+
+    private IReadOnlyList<PackageSummary>? PickPackages(IReadOnlyList<PackageSummary> packages, PackageChecks completedChecks)
+    {
+        using var dialog = new BulkPackagePickerDialog(packages, completedChecks);
+        app.Run(dialog);
+        return dialog.Result;
+    }
+
     private string? PickVersion(PackageSummary package, IReadOnlyCollection<ProjectInfo> projects, PackageVersionList versions)
     {
         string problems = string.Join("\n", versions.Problems.Select(p => p.Message));
@@ -106,5 +186,20 @@ internal sealed class PackageUpdateFlow(IApplication app, IPackageVersionSource 
 
         // Cancel is last, so it is the default button: Enter alone never writes files.
         return MessageBox.Query(app, title, text, "_Update", "_Cancel") == 0;
+    }
+
+    private bool ConfirmBulk(IReadOnlyList<PackageUpdatePlan> plans, string solutionDirectory)
+    {
+        IReadOnlyList<DetailLine> lines = UpdateFormatter.FormatPlans(plans, solutionDirectory);
+
+        if (!plans.Any(plan => plan.HasChanges))
+        {
+            LinesDialog.Show(app, "Bulk update", lines);
+            return false;
+        }
+
+        using var dialog = new BulkUpdateConfirmationDialog(lines);
+        app.Run(dialog);
+        return dialog.Result;
     }
 }

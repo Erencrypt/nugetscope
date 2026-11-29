@@ -103,6 +103,43 @@ internal static class UpdateFormatter
         return text.ToString().TrimEnd();
     }
 
+    public static IReadOnlyList<DetailLine> FormatPlans(IReadOnlyList<PackageUpdatePlan> plans, string solutionDirectory)
+    {
+        int editCount = plans.Sum(plan => plan.Edits.Count);
+        var lines = new List<DetailLine>
+        {
+            new($"Update {plans.Count} package(s); {editCount} version edit(s) across the solution."),
+        };
+
+        foreach (PackageUpdatePlan plan in plans)
+        {
+            lines.Add(new DetailLine(""));
+            lines.Add(new DetailLine($"{plan.PackageId} -> {plan.TargetVersion}"));
+
+            if (plan.HasChanges)
+            {
+                foreach (PlannedEdit edit in plan.Edits)
+                {
+                    lines.Add(new DetailLine(Path.GetRelativePath(solutionDirectory, edit.Declaration.FilePath)));
+                    lines.Add(new DetailLine($"  {edit.Declaration.Kind}: {edit.OldValue} -> {edit.NewValue}"));
+                    lines.Add(new DetailLine($"  Projects: {string.Join(", ", edit.AffectedProjects.Select(project => project.Name))}"));
+                }
+            }
+            else
+            {
+                lines.Add(new DetailLine("  No file changes."));
+            }
+
+            if (plan.Notes.Count > 0)
+            {
+                lines.Add(new DetailLine("  Not changed:"));
+                lines.AddRange(plan.Notes.Select(note => new DetailLine($"    {note}")));
+            }
+        }
+
+        return lines;
+    }
+
     private static bool IsPrerelease(string version) =>
         NuGetVersion.TryParse(version, out NuGetVersion? parsed) && parsed.IsPrerelease;
 }

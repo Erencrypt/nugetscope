@@ -8,6 +8,7 @@ internal static class HelpFormatter
     private static readonly IReadOnlyList<IReadOnlyList<string>> Actions =
     [
         ["Enter", "Update the selected package (also Ctrl+U)"],
+        ["Ctrl+B", "Bulk update: choose packages and review all edits once"],
         ["F5", "Reload: restore and scan the solution again"],
         ["Ctrl+F", "Search this tab (package or project name)"],
         ["Ctrl+P", "Problems: restore and scan errors"],

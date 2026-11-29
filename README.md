@@ -70,6 +70,7 @@ The first scan runs `dotnet restore`, then lists packages and checks the feeds f
 | Key                | Action                                           |
 | ------------------ | ------------------------------------------------ |
 | `Enter` / `Ctrl+U` | Update the selected package                      |
+| `Ctrl+B`           | Select packages for one combined update preview  |
 | `F5`               | Reload (restore and scan again)                  |
 | `Ctrl+F`           | Search the current tab (package or project name) |
 | `Ctrl+P`           | Show restore and scan problems                   |
@@ -128,6 +129,8 @@ Select a package and press `Enter`. In by-project grouping, a package row under 
 ![Update confirmation](https://raw.githubusercontent.com/Erencrypt/nugetscope/main/docs/screenshots/update-confirmation.png)
 
 Only the version text is replaced. Formatting, comments, encoding (including a BOM) and line endings stay exactly as they were. If any file changed after the preview, nothing is written. After a successful update, nugetscope restores and rescans.
+
+To update several packages together, use **Ctrl+B** or open **F10 → Package → Bulk update...**. Outdated and mismatched direct references start selected; press `Space` to toggle packages. Choose a target version for each selected package, then review every planned edit in one scrollable confirmation. Canceling a version picker or the final confirmation writes nothing. After confirming, nugetscope applies the edits and rescans.
 
 Some versions are left alone, with the reason shown in the plan:
 

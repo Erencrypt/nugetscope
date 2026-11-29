@@ -190,7 +190,12 @@ internal sealed class MainWindow : Window
         ]),
         new MenuBarItem("_Package",
         [
-            new MenuItem("_Update...", "Update the selected package, after confirming the exact changes", StartUpdate, Key.U.WithCtrl),        ]),
+            new MenuItem("_Update...", "Update the selected package, after confirming the exact changes", StartUpdate, Key.U.WithCtrl),
+            new MenuItem("_Bulk update...", "Select packages, then review all file edits once", StartBulkUpdate, Key.B.WithCtrl)
+            {
+                BindKeyToApplication = true,
+            },
+        ]),
         new MenuBarItem("_View",
         [
             new MenuItem("_Search", "Search this tab", () => CurrentPage.FocusSearch(), Key.F.WithCtrl),
@@ -219,9 +224,10 @@ internal sealed class MainWindow : Window
         new Shortcut(Key.F5, "Reload", StartLoad),
         new Shortcut(Key.F.WithCtrl, "Search", () => CurrentPage.FocusSearch()),
         new Shortcut(Key.U.WithCtrl, "Update", StartUpdate),
+        new Shortcut(Key.B.WithCtrl, "Bulk", StartBulkUpdate),
+        new Shortcut(Key.G.WithCtrl, "Group", _state.ToggleGrouping),
         new Shortcut(Key.P.WithCtrl, "Problems", ShowProblems),
         new Shortcut(Key.O.WithCtrl, "Details", () => CurrentPage.ToggleDetailsFocus()),
-        new Shortcut(Key.G.WithCtrl, "Group", _state.ToggleGrouping),
         new Shortcut(Key.Q.WithCtrl, "Quit", RequestStop),
     ]);
 
@@ -402,10 +408,49 @@ internal sealed class MainWindow : Window
         _ = UpdateAsync(package, row.UpdateProjects);
     }
 
+    private void StartBulkUpdate()
+    {
+        if (_isLoading || _isUpdating)
+        {
+            MessageBox.Query(_app, "Bulk update", "Wait for the current scan or update to finish.", "_OK");
+            return;
+        }
+
+        List<PackageSummary> packages = _state.Packages
+            .Where(package => package.Usages.Any(usage => !usage.IsTransitive))
+            .OrderBy(package => package.Id, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (packages.Count == 0)
+        {
+            MessageBox.Query(_app, "Bulk update", "No direct package references are available to update.", "_OK");
+            return;
+        }
+
+        _isUpdating = true;
+        _ = BulkUpdateAsync(packages, _state.CompletedChecks);
+    }
+
     private async Task UpdateAsync(PackageSummary package, IReadOnlyList<ProjectInfo> projects)
     {
         string solutionDirectory = Path.GetDirectoryName(Path.GetFullPath(_solutionPath))!;
         bool applied = await Task.Run(() => _updateFlow.RunAsync(package, projects, solutionDirectory, SetBusy)).ConfigureAwait(false);
+
+        _app.Invoke(() =>
+        {
+            _isUpdating = false;
+            if (applied)
+            {
+                StartLoad();
+            }
+        });
+    }
+
+    private async Task BulkUpdateAsync(IReadOnlyList<PackageSummary> packages, PackageChecks completedChecks)
+    {
+        string solutionDirectory = Path.GetDirectoryName(Path.GetFullPath(_solutionPath))!;
+        bool applied = await Task.Run(() => _updateFlow.RunBulkAsync(packages, completedChecks, solutionDirectory, SetBusy))
+            .ConfigureAwait(false);
 
         _app.Invoke(() =>
         {

@@ -35,6 +35,7 @@ internal sealed class PackagePanel : FrameView
     {
         var searchLabel = new Label { Text = "Search:", X = 0, Y = 1 };
         _search = new TextField { X = Pos.Right(searchLabel) + 1, Y = 1, Width = Dim.Fill() };
+        _search.KeyBindings.Remove(Key.B.WithCtrl);
         _search.ValueChanged += (_, _) => SearchTextChanged?.Invoke(this, _search.Text);
         _search.KeyDown += (_, key) =>
         {
