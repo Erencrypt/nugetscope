@@ -5,6 +5,12 @@ name: Publish
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Existing version to publish to GitHub Packages (without the v prefix)
+        required: true
+        type: string
 
 jobs:
   publish:
@@ -16,9 +22,12 @@ jobs:
     permissions:
       contents: write # create the GitHub Release
       id-token: write # OIDC token for NuGet/login
+      packages: write # publish to GitHub Packages
 
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref }}
 
       - uses: actions/setup-dotnet@v5
         with:
@@ -28,19 +37,33 @@ jobs:
         run: dotnet test
 
       - name: Pack
-        run: dotnet pack NugetScope.Tui -c Release -o out -p:Version="${GITHUB_REF_NAME#v}"
+        env:
+          PACKAGE_VERSION: ${{ inputs.version }}
+        run: |
+          version="${PACKAGE_VERSION:-${GITHUB_REF_NAME#v}}"
+          dotnet pack NugetScope.Tui -c Release -o out -p:Version="$version"
 
       - name: NuGet login (OIDC → temporary API key)
+        if: github.event_name == 'push'
         uses: NuGet/login@v1
         id: login
         with:
           user: ${{ secrets.NUGET_USER }}
 
       - name: Push
+        if: github.event_name == 'push'
         run: dotnet nuget push out/*.nupkg --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json
+
+      - name: Push to GitHub Packages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          dotnet nuget add source --username "$GITHUB_ACTOR" --password "$GITHUB_TOKEN" --store-password-in-clear-text --name github "https://nuget.pkg.github.com/Erencrypt/index.json"
+          dotnet nuget push out/*.nupkg --api-key "$GITHUB_TOKEN" --source github
 
       # Release notes = this version's section of CHANGELOG.md (from its "## [x.y.z]" heading up to the next one).
       - name: GitHub Release
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
