@@ -37,26 +37,62 @@ public static class PackageStatusNames
         Entries.Where(e => e.Check != PackageChecks.None && checks.HasFlag(e.Check)).Select(e => e.Name).ToList();
 
     /// <summary>Parses a comma-separated list such as <c>vulnerable,outdated</c> or <c>any</c>.</summary>
-    public static bool TryParse(string text, out PackageStatus status)
+    public static bool TryParse(string text, out PackageStatus status) => TryParse(text, out status, out _);
+
+    /// <summary>Parses statuses and an optional minimum vulnerability severity such as <c>vulnerable:high</c>.</summary>
+    public static bool TryParse(string text, out PackageStatus status, out VulnerabilitySeverity? minimumVulnerabilitySeverity)
     {
         status = PackageStatus.None;
+        minimumVulnerabilitySeverity = null;
+        bool allVulnerabilities = false;
 
         foreach (string part in text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
-            if (part.Equals(Any, StringComparison.OrdinalIgnoreCase))
+            int separator = part.IndexOf(':');
+            string name = separator < 0 ? part : part[..separator];
+
+            if (separator >= 0)
+            {
+                string severityName = part[(separator + 1)..];
+                if (part.IndexOf(':', separator + 1) >= 0
+                    || !name.Equals("vulnerable", StringComparison.OrdinalIgnoreCase)
+                    || !Enum.TryParse(severityName, ignoreCase: true, out VulnerabilitySeverity severity)
+                    || severity == VulnerabilitySeverity.Unknown
+                    || !Enum.IsDefined(severity))
+                {
+                    status = PackageStatus.None;
+                    minimumVulnerabilitySeverity = null;
+                    return false;
+                }
+
+                if (!allVulnerabilities && (minimumVulnerabilitySeverity is null || severity < minimumVulnerabilitySeverity))
+                {
+                    minimumVulnerabilitySeverity = severity;
+                }
+            }
+
+            if (name.Equals(Any, StringComparison.OrdinalIgnoreCase))
             {
                 status |= AnyIssue;
+                allVulnerabilities = true;
+                minimumVulnerabilitySeverity = null;
                 continue;
             }
 
-            int index = Array.FindIndex(Entries, e => e.IsIssue && e.Name.Equals(part, StringComparison.OrdinalIgnoreCase));
+            int index = Array.FindIndex(Entries, e => e.IsIssue && e.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
             if (index < 0)
             {
                 status = PackageStatus.None;
+                minimumVulnerabilitySeverity = null;
                 return false;
             }
 
             status |= Entries[index].Status;
+            if (Entries[index].Status == PackageStatus.Vulnerable && separator < 0)
+            {
+                allVulnerabilities = true;
+                minimumVulnerabilitySeverity = null;
+            }
         }
 
         return status != PackageStatus.None;

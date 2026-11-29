@@ -1,4 +1,5 @@
 using NugetScope.Core.Analysis;
+using NugetScope.Core.Packages;
 
 namespace NugetScope.Tui.CommandLine;
 
@@ -13,6 +14,7 @@ internal sealed record CommandLineOptions(
     bool Json = false,
     bool Markdown = false,
     PackageStatus FailOn = PackageStatus.None,
+    VulnerabilitySeverity? MinimumVulnerabilitySeverity = null,
     bool IncludeTransitive = false,
     bool ShowHelp = false)
 {

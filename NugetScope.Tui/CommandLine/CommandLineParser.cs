@@ -1,4 +1,6 @@
+using NugetScope.Core.Analysis;
 using NugetScope.Core.Reporting;
+using NugetScope.Core.Packages;
 
 namespace NugetScope.Tui.CommandLine;
 
@@ -14,7 +16,8 @@ internal static class CommandLineParser
           --json                Print a JSON report to stdout.
           --markdown            Print a Markdown report to stdout (e.g. for a CI job summary).
           --fail-on <statuses>  Exit with code 2 when a package has one of these statuses:
-                                vulnerable, deprecated, outdated, mismatch (comma-separated) or any.
+                                vulnerable[:low|moderate|high|critical], deprecated, outdated,
+                                mismatch (comma-separated) or any. Severity filters vulnerable advisories.
                                 Prints a text report unless --json or --markdown is given.
           --transitive          Include transitive packages (slower; checks them too).
           -h, --help            Show this help.
@@ -48,9 +51,25 @@ internal static class CommandLineParser
                     break;
                 case "--fail-on":
                     string value = inlineValue ?? (i + 1 < args.Count ? args[++i] : throw new ArgumentException("--fail-on needs a value, e.g. --fail-on vulnerable."));
-                    options = PackageStatusNames.TryParse(value, out var statuses)
-                        ? options with { FailOn = options.FailOn | statuses }
-                        : throw new ArgumentException($"Unknown --fail-on value '{value}'. Use vulnerable, deprecated, outdated, mismatch or any.");
+                    if (!PackageStatusNames.TryParse(value, out var statuses, out VulnerabilitySeverity? minimumSeverity))
+                    {
+                        throw new ArgumentException($"Unknown --fail-on value '{value}'. Use vulnerable[:low|moderate|high|critical], deprecated, outdated, mismatch or any.");
+                    }
+
+                    VulnerabilitySeverity? mergedSeverity = options.MinimumVulnerabilitySeverity;
+                    if (statuses.HasFlag(PackageStatus.Vulnerable))
+                    {
+                        mergedSeverity = !options.FailOn.HasFlag(PackageStatus.Vulnerable)
+                            ? minimumSeverity
+                            : mergedSeverity is null || minimumSeverity is null
+                                ? null
+                                : (VulnerabilitySeverity)Math.Min((int)mergedSeverity.Value, (int)minimumSeverity.Value);
+                    }
+                    options = options with
+                    {
+                        FailOn = options.FailOn | statuses,
+                        MinimumVulnerabilitySeverity = mergedSeverity,
+                    };
                     break;
                 case not null when arg.StartsWith('-'):
                     throw new ArgumentException($"Unknown option '{arg}'.");

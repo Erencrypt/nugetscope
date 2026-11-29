@@ -1,4 +1,5 @@
 using NugetScope.Core.Analysis;
+using NugetScope.Core.Packages;
 
 namespace NugetScope.Core.Reporting;
 
@@ -8,16 +9,22 @@ namespace NugetScope.Core.Reporting;
 public sealed record FailureEvaluation(
     PackageStatus FailOn,
     IReadOnlyList<PackageSummary> Matches,
-    IReadOnlyList<string> Gaps)
+    IReadOnlyList<string> Gaps,
+    VulnerabilitySeverity? MinimumVulnerabilitySeverity = null)
 {
     public bool Failed => Matches.Count > 0;
 
     public bool Passed => !Failed && Gaps.Count == 0;
 
+    public string FailOnDescription => string.Join(", ", PackageStatusNames.Each(FailOn).Select(status =>
+        status == PackageStatus.Vulnerable && MinimumVulnerabilitySeverity is { } severity
+            ? $"vulnerable:{severity.ToString().ToLowerInvariant()}"
+            : PackageStatusNames.Name(status)));
+
     /// <summary>One line describing the outcome, for logs.</summary>
     public string Describe()
     {
-        string statuses = string.Join(", ", PackageStatusNames.ToNames(FailOn));
+        string statuses = FailOnDescription;
 
         if (Failed)
         {

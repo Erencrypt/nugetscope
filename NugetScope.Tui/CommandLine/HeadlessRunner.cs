@@ -37,7 +37,7 @@ internal static class HeadlessRunner
         var packages = unused.Apply(PackageSummaryBuilder.Build(scan.Packages, includeTransitive: options.IncludeTransitive));
         FailureEvaluation? evaluation = options.FailOn == PackageStatus.None
             ? null
-            : FailurePolicy.Evaluate(options.FailOn, packages, scan.Packages);
+            : FailurePolicy.Evaluate(options.FailOn, packages, scan.Packages, options.MinimumVulnerabilitySeverity);
 
         if (options.Json)
         {

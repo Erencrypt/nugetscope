@@ -139,13 +139,13 @@ Some versions are left alone, with the reason shown in the plan:
 
 Any of these options runs nugetscope without the dashboard:
 
-| Option                 | Effect                                                                                                                                    |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `--json`               | Print a JSON report to stdout                                                                                                             |
-| `--markdown`           | Print a Markdown report to stdout (for example, for a job summary or a pull request comment)                                              |
-| `--fail-on <statuses>` | Exit with code 2 if any package has one of these statuses: `vulnerable`, `deprecated`, `outdated`, `mismatch` (comma-separated), or `any` |
-| `--transitive`         | Include transitive packages (slower; they are checked too)                                                                                |
-| `-h`, `--help`         | Show usage                                                                                                                                |
+| Option                 | Effect                                                                                       |
+| ---------------------- | -------------------------------------------------------------------------------------------- |
+| `--json`               | Print a JSON report to stdout                                                                |
+| `--markdown`           | Print a Markdown report to stdout (for example, for a job summary or a pull request comment) |
+| `--fail-on <statuses>` | Exit with code 2 if any package has one of these statuses: `vulnerable[:low                  | moderate | high | critical]`, `deprecated`, `outdated`, `mismatch` (comma-separated), or `any` |
+| `--transitive`         | Include transitive packages (slower; they are checked too)                                   |
+| `-h`, `--help`         | Show usage                                                                                   |
 
 Exit codes:
 
@@ -156,10 +156,14 @@ Exit codes:
 | `2`  | A package matched `--fail-on`                                                            |
 
 With `--fail-on`, missing data never counts as a pass. If a check the gate depends on didn't complete (for example, a feed was unreachable), or a project couldn't be restored, the run exits with `1`. `mismatch` needs no feed access.
+The optional severity on `vulnerable` sets a minimum: `vulnerable:high` matches high and critical advisories. An advisory with unknown severity makes a thresholded result incomplete and exits with `1`.
 
 ```sh
 # Fail the build on vulnerable or deprecated packages, with a readable log
 nugetscope YourSolution.slnx --fail-on vulnerable,deprecated
+
+# Fail only on high or critical vulnerabilities
+nugetscope YourSolution.slnx --fail-on vulnerable:high
 
 # Machine-readable report (stdout stays pure JSON; the --fail-on result goes to stderr)
 nugetscope YourSolution.slnx --json --fail-on vulnerable > nugetscope-report.json
