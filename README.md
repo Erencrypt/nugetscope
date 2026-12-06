@@ -35,9 +35,17 @@ Point it at a `.sln` or `.slnx` and it shows every package used by every project
 nugetscope is a `dotnet tool`:
 
 ```sh
-dotnet tool install -g nugetscope   # then run: nugetscope
+dotnet tool install -g nugetscope
+```
+- Then run: nugetscope
+
+To update:
+```sh
 dotnet tool update -g nugetscope
-dnx nugetscope                      # or run once without installing (.NET 10 SDK)
+```
+Or run once without installing (.NET 10 SDK):
+```sh
+dnx nugetscope
 ```
 
 To install from source instead:
@@ -49,7 +57,7 @@ dotnet pack NugetScope.Tui -c Release -o out
 dotnet tool install -g nugetscope --add-source ./out
 ```
 
-To run without installing:
+and then you can run without installing:
 
 ```sh
 dotnet run --project NugetScope.Tui -- path/to/YourSolution.slnx
