@@ -20,6 +20,7 @@ Point it at a `.sln` or `.slnx` and it shows every package used by every project
 - **Details pane.** Versions per project, vulnerability severities with advisory links, deprecation reasons and suggested alternatives, and a version-mismatch table showing which projects are behind.
 - **Honest statuses.** If a check couldn't run (for example, a feed was unreachable), the status shows `?` instead of claiming "up to date".
 - **Safe updates.** Pick a version, review the exact file edits, then confirm. Works with Central Package Management (`Directory.Packages.props`) and `VersionOverride`.
+- **Bulk updates by policy.** Update many packages at once: choose patch, minor or latest stable, and every package gets a target version. Override any single package by hand.
 - **Transitive packages.** Toggle them on to see, for example, vulnerable packages pulled in indirectly.
 - **Restore problems surfaced.** Projects that fail to restore show their errors instead of silently missing from the list.
 - **CI mode.** `--json`, `--markdown` and `--fail-on` for pipelines.
@@ -78,7 +79,7 @@ The first scan runs `dotnet restore`, then lists packages and checks the feeds f
 | Key                | Action                                           |
 | ------------------ | ------------------------------------------------ |
 | `Enter` / `Ctrl+U` | Update the selected package                      |
-| `Ctrl+B`           | Select packages for one combined update preview  |
+| `Ctrl+B`           | Bulk update: select packages, then choose target versions |
 | `F5`               | Reload (restore and scan again)                  |
 | `Ctrl+F`           | Search the current tab (package or project name) |
 | `Ctrl+P`           | Show restore and scan problems                   |
@@ -138,9 +139,25 @@ Select a package and press `Enter`. In by-project grouping, a package row under 
 
 Only the version text is replaced. Formatting, comments, encoding (including a BOM) and line endings stay exactly as they were. If any file changed after the preview, nothing is written. After a successful update, nugetscope restores and rescans.
 
-To update several packages together, use **Ctrl+B** or open **F10 → Package → Bulk update...**. Outdated and mismatched direct references start selected; press `Space` to toggle packages. Choose a target version for each selected package, then review every planned edit in one scrollable confirmation. Canceling a version picker or the final confirmation writes nothing. After confirming, nugetscope applies the edits and rescans.
+### Bulk update
 
-Some versions are left alone, with the reason shown in the plan:
+To update several packages together, use **Ctrl+B** or open **F10 → Package → Bulk update...**.
+
+1. **Select packages.** Outdated and mismatched direct references start selected; press `Space` to toggle packages, then choose Continue.
+2. **Choose targets.** nugetscope fetches the versions of every selected package, then shows one table with each package's current version, target version and bump type (patch, minor, major, or up to date). A policy fills in all the targets at once:
+
+   | Policy     | Target for each package                                                         |
+   | ---------- | ------------------------------------------------------------------------------- |
+   | **Patch**  | The newest version with the same major and minor                                |
+   | **Minor**  | The newest version with the same major (the default, so major bumps are opt-in) |
+   | **Latest** | The newest version, major bumps included                                        |
+
+   Only stable releases are considered. The **Prerelease** button turns prerelease versions on or off. Packages with nothing newer under the policy show as up to date and are skipped. Press `Enter` on a row to pick a version for that package by hand. It is marked `(custom)` and keeps its version when you change the policy. If a package is used at several versions, the policy starts from the highest one in use, so it never lowers a version.
+3. **Review and confirm.** Choose Apply to see every planned edit in one scrollable confirmation. Canceling the target screen or the final confirmation writes nothing. After confirming, nugetscope applies the edits and rescans.
+
+### Versions that are left alone
+
+In single and bulk updates alike, some versions are left alone, with the reason shown in the plan:
 
 - versions set through an MSBuild property (`Version="$(MyVersion)"`); change the property yourself,
 - packages declared several times in one file (for example under different conditions),

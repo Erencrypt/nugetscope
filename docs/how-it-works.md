@@ -1,6 +1,6 @@
 # How nugetscope decides
 
-This page explains two features in more detail than the [README](../README.md): **package updates**, which edit your files, and **possibly unused** detection, which is a best-effort guess. Both are designed to fail on the safe side. An update skips anything it can't edit exactly, and the unused check treats anything it can't judge as used.
+This page explains two features in more detail than the [README](../README.md): **package updates** (single and bulk), which edit your files, and **possibly unused** detection, which is a best-effort guess. Both are designed to fail on the safe side. An update skips anything it can't edit exactly, and the unused check treats anything it can't judge as used.
 
 ## Package updates
 
@@ -59,6 +59,22 @@ The dialog lists each file, the old and new value, the projects affected (includ
 - After a successful update, nugetscope restores and rescans.
 
 **Why not `dotnet add package` or `dotnet package update`?** On SDK 10.0.404 they reformat the attributes of every `PackageReference` in the file, drop the final newline of `Directory.Packages.props`, replace `$(Property)` versions with literal values, and (`package update`) restore immediately without a preview. Editing only the version text avoids all of that.
+
+## Bulk updates
+
+Bulk update uses the same version list, planning, confirmation and writing steps as a single update. Only the choice of target versions differs.
+
+After you select packages, nugetscope fetches the version list of each one. It then picks a target for every package from the chosen policy, starting from the **highest version currently in use**. Starting from the highest means a package used at mismatched versions is never moved down.
+
+| Policy | Picks the highest version that is newer than the current one and has |
+| ------ | -------------------------------------------------------------------- |
+| Patch  | the same major and minor                                             |
+| Minor  | the same major                                                       |
+| Latest | any major                                                            |
+
+Prerelease versions are ignored unless the Prerelease toggle is on. If nothing qualifies, the package shows as up to date and is left out of the update. Versions are compared as NuGet versions, so `10.0.0` is newer than `9.0.0`, and the version text is kept exactly as the feed lists it.
+
+A version picked by hand on a row is marked custom. Changing the policy or the prerelease toggle recomputes every row except custom ones. Rows with a target are then planned one by one and shown in a single confirmation, and nothing is written until you confirm.
 
 ## Possibly unused packages
 

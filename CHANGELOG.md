@@ -2,6 +2,16 @@
 
 All notable changes to nugetscope are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- Bulk update now shows one target table for all selected packages instead of asking for a version one package at a time.
+
+### Added
+
+- Bulk update policies: patch, minor (the default) or latest stable, with a prerelease toggle. Press `Enter` on a row to pick a version for one package.
+
 ## [0.3.0] - 2026-11-29
 
 ### Added
@@ -30,6 +40,7 @@ First release.
 - Updates from the dashboard, CPM-aware, with a preview of the files that will change.
 - Headless CI mode with JSON / text reports and meaningful exit codes.
 
+[Unreleased]: https://github.com/Erencrypt/nugetscope/compare/v0.3.0...HEAD
 [0.3.0]: https://github.com/Erencrypt/nugetscope/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Erencrypt/nugetscope/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Erencrypt/nugetscope/releases/tag/v0.1.0

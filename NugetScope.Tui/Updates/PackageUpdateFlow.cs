@@ -89,7 +89,7 @@ internal sealed class PackageUpdateFlow(IApplication app, IPackageVersionSource 
                 return false;
             }
 
-            var plans = new List<PackageUpdatePlan>();
+            var targets = new List<BulkTarget>();
             foreach (PackageSummary package in selected)
             {
                 IReadOnlyList<ProjectInfo> projects = package.Usages
@@ -98,22 +98,28 @@ internal sealed class PackageUpdateFlow(IApplication app, IPackageVersionSource 
                     .Distinct()
                     .ToList();
 
-                await app.InvokeAsync(() => setBusy($"Fetching versions of {package.Id}...")).ConfigureAwait(false);
+                int position = targets.Count + 1;
+                await app.InvokeAsync(() => setBusy($"Fetching versions of {package.Id} ({position}/{selected.Count})...")).ConfigureAwait(false);
                 PackageVersionList versions = await versionSource.GetVersionsAsync(package.Id, solutionDirectory).ConfigureAwait(false);
+                targets.Add(new BulkTarget(package, projects, versions));
+            }
 
-                string? target = await app.InvokeAsync(() =>
-                {
-                    setBusy(null);
-                    return PickVersion(package, projects, versions);
-                }).ConfigureAwait(false);
+            IReadOnlyList<BulkTarget>? chosen = await app.InvokeAsync(() =>
+            {
+                setBusy(null);
+                return PickTargets(targets);
+            }).ConfigureAwait(false);
 
-                if (target is null)
-                {
-                    return false;
-                }
+            if (chosen is not { Count: > 0 })
+            {
+                return false;
+            }
 
-                await app.InvokeAsync(() => setBusy($"Finding where {package.Id} versions are set...")).ConfigureAwait(false);
-                plans.Add(await planner.PlanAsync(package, projects, target).ConfigureAwait(false));
+            var plans = new List<PackageUpdatePlan>();
+            foreach (BulkTarget item in chosen)
+            {
+                await app.InvokeAsync(() => setBusy($"Finding where {item.Package.Id} versions are set...")).ConfigureAwait(false);
+                plans.Add(await planner.PlanAsync(item.Package, item.Projects, item.Target!).ConfigureAwait(false));
             }
 
             bool confirmed = await app.InvokeAsync(() =>
@@ -144,6 +150,13 @@ internal sealed class PackageUpdateFlow(IApplication app, IPackageVersionSource 
     private IReadOnlyList<PackageSummary>? PickPackages(IReadOnlyList<PackageSummary> packages, PackageChecks completedChecks)
     {
         using var dialog = new BulkPackagePickerDialog(packages, completedChecks);
+        app.Run(dialog);
+        return dialog.Result;
+    }
+
+    private IReadOnlyList<BulkTarget>? PickTargets(IReadOnlyList<BulkTarget> targets)
+    {
+        using var dialog = new BulkTargetDialog(targets, target => PickVersion(target.Package, target.Projects, target.Versions));
         app.Run(dialog);
         return dialog.Result;
     }
