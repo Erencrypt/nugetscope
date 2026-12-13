@@ -108,7 +108,11 @@ internal sealed class DashboardState
 
     private void Rebuild()
     {
-        var packages = PackageSummaryBuilder.Build(Scan!.Packages, includeTransitive: ShowTransitive && ScanHasTransitive);
+        var packages = PackageSummaryBuilder.Build(Scan!.Packages, includeTransitive: true)
+            .Where(package => ShowTransitive && ScanHasTransitive
+                || !package.IsTransitiveOnly
+                || package.Status.HasFlag(PackageStatus.Vulnerable))
+            .ToList();
         Packages = Unused?.Apply(packages) ?? packages;
         Projects = ProjectSummaryBuilder.Build(Packages);
         Changed?.Invoke(this, EventArgs.Empty);

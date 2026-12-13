@@ -21,6 +21,8 @@ public sealed record PackageUsage(
 
     public IReadOnlyList<PackageVulnerability> Vulnerabilities { get; init; } = [];
 
+    public IReadOnlyList<PackageDependencyPath> DependencyPaths { get; init; } = [];
+
     /// <summary>Set by the unused check: no code in the project appears to use this direct reference.</summary>
     public bool IsPossiblyUnused { get; init; }
 

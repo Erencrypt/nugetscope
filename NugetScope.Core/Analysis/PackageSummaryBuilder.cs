@@ -41,6 +41,7 @@ public static class PackageSummaryBuilder
                     LatestVersion = packages.Select(p => p.LatestVersion).OfType<string>().Max(VersionStringComparer.Instance),
                     Deprecation = packages.Select(p => p.Deprecation).FirstOrDefault(d => d is not null),
                     Vulnerabilities = packages.SelectMany(p => p.Vulnerabilities).Distinct().ToList(),
+                    DependencyPaths = packages.SelectMany(p => p.DependencyPaths).Distinct().ToList(),
                 };
             })
             .OrderBy(usage => usage.Project.Name, StringComparer.OrdinalIgnoreCase)

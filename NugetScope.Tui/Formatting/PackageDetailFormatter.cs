@@ -8,7 +8,10 @@ namespace NugetScope.Tui.Formatting;
 /// <summary>Coloured plain-text details for one package, for the detail pane.</summary>
 internal static class PackageDetailFormatter
 {
-    public static IReadOnlyList<DetailLine> Format(PackageSummary package, PackageChecks completedChecks)
+    public static IReadOnlyList<DetailLine> Format(
+        PackageSummary package,
+        PackageChecks completedChecks,
+        IReadOnlyList<PackageSummary>? visiblePackages = null)
     {
         var lines = new List<DetailLine>();
         AddHeading(lines, package.Id);
@@ -21,12 +24,65 @@ internal static class PackageDetailFormatter
 
         AppendDeprecation(lines, package.Deprecation);
         AppendVulnerabilities(lines, package);
+        AppendDependencyPaths(lines, package);
+        AppendVulnerableTransitives(lines, package, visiblePackages ?? []);
         AppendMismatch(lines, package);
         AppendProjects(lines, package);
         AppendPossiblyUnused(lines, package);
         AddUncheckedNote(lines, completedChecks);
 
         return lines;
+    }
+
+    private static void AppendDependencyPaths(List<DetailLine> lines, PackageSummary package)
+    {
+        var usages = package.Usages.Where(usage => usage.IsTransitive && usage.IsVulnerable).ToList();
+        if (usages.Count == 0)
+        {
+            return;
+        }
+
+        var rows = usages.SelectMany(usage => usage.DependencyPaths.Count > 0
+                ? usage.DependencyPaths.Select(path => (IReadOnlyList<string>)[
+                    usage.Project.Name,
+                    string.Join(", ", usage.TargetFrameworks),
+                    path.Display,
+                ])
+                : [(IReadOnlyList<string>)[usage.Project.Name, string.Join(", ", usage.TargetFrameworks), "(dependency path unavailable)"]])
+            .ToList();
+
+        AddTable(lines, "Dependency paths", ["Project", "Frameworks", "Direct package → dependency"], rows,
+            _ => DetailTone.Vulnerable);
+    }
+
+    private static void AppendVulnerableTransitives(
+        List<DetailLine> lines,
+        PackageSummary package,
+        IReadOnlyList<PackageSummary> visiblePackages)
+    {
+        var rows = package.Usages
+            .Where(usage => !usage.IsTransitive)
+            .SelectMany(owner => visiblePackages
+                .Where(candidate => candidate.Status.HasFlag(PackageStatus.Vulnerable))
+                .SelectMany(candidate => candidate.Usages
+                    .Where(usage => usage.Project == owner.Project && usage.IsTransitive && usage.IsVulnerable)
+                    .SelectMany(usage => usage.DependencyPaths
+                        .Where(path => path.PackageIds.Count > 1 && string.Equals(
+                            path.PackageIds[0], package.Id, StringComparison.OrdinalIgnoreCase))
+                        .Select(path => (IReadOnlyList<string>)[
+                            usage.Project.Name,
+                            candidate.Id,
+                            usage.ResolvedVersion ?? "?",
+                            path.Display,
+                        ]))))
+            .Distinct()
+            .ToList();
+
+        if (rows.Count > 0)
+        {
+            AddTable(lines, "Vulnerable transitive dependencies", ["Project", "Package", "Version", "Path"], rows,
+                _ => DetailTone.Vulnerable);
+        }
     }
 
     private static void AppendDeprecation(List<DetailLine> lines, PackageDeprecation? deprecation)

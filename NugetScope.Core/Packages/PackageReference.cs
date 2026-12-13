@@ -25,4 +25,7 @@ public sealed record PackageReference
 
     /// <summary>Empty unless the scan included vulnerability checks.</summary>
     public IReadOnlyList<PackageVulnerability> Vulnerabilities { get; init; } = [];
+
+    /// <summary>Dependency routes from direct references to this package, when it is transitive.</summary>
+    public IReadOnlyList<PackageDependencyPath> DependencyPaths { get; init; } = [];
 }

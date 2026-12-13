@@ -1,4 +1,5 @@
 using NugetScope.Core.Cli.ListPackage;
+using NugetScope.Core.IO;
 using NugetScope.Core.Cli.Restore;
 using NugetScope.Core.Packages;
 using NugetScope.Core.Scanning;
@@ -58,8 +59,117 @@ public sealed class DotnetCliPackageSource(IProcessRunner processRunner) : IPack
         }
 
         ListPackageReport merged = ListPackageReportMerger.Merge(baseList.Result, statusReports);
+        merged = await AddDependencyPathsAsync(merged, solution, cancellationToken).ConfigureAwait(false);
 
         return ScanResultBuilder.Build(solution, merged, restoreDiagnostics, completedChecks, statusProblems);
+    }
+
+    private async Task<ListPackageReport> AddDependencyPathsAsync(
+        ListPackageReport report,
+        SolutionInfo solution,
+        CancellationToken cancellationToken)
+    {
+        var requests = report.Projects
+            .SelectMany(project => project.Value.Packages
+                .Where(package => package.IsTransitive && package.Vulnerabilities.Count > 0)
+                .Select(package => (ProjectPath: project.Key, Package: package)))
+            .ToList();
+
+        if (requests.Count == 0)
+        {
+            return report;
+        }
+
+        var projects = report.Projects.ToDictionary(
+            project => project.Key,
+            project => project.Value,
+            PathNormalizer.Comparer);
+
+        foreach (var request in requests)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            ProjectInfo? project = solution.Projects.FirstOrDefault(candidate =>
+                PathNormalizer.Comparer.Equals(candidate.FilePath, request.ProjectPath));
+            if (project is null)
+            {
+                continue;
+            }
+
+            IReadOnlyList<PackageDependencyPath> paths = await GetDependencyPathsAsync(
+                    project, request.Package, cancellationToken)
+                .ConfigureAwait(false);
+            if (paths.Count == 0)
+            {
+                continue;
+            }
+
+            ListedProject listedProject = projects[request.ProjectPath];
+            var packages = listedProject.Packages
+                .Select(package => string.Equals(package.TargetFramework, request.Package.TargetFramework, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(package.Id, request.Package.Id, StringComparison.OrdinalIgnoreCase)
+                    ? package with { DependencyPaths = paths }
+                    : package)
+                .ToList();
+            projects[request.ProjectPath] = listedProject with { Packages = packages };
+        }
+
+        return report with { Projects = projects };
+    }
+
+    private async Task<IReadOnlyList<PackageDependencyPath>> GetDependencyPathsAsync(
+        ProjectInfo project,
+        PackageReference package,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            ProcessResult result = await RunDotnetAsync(
+                    ["nuget", "why", project.FilePath, package.Id, "--framework", package.TargetFramework],
+                    new SolutionInfo(project.FilePath, [project]),
+                    cancellationToken)
+                .ConfigureAwait(false);
+
+            return result.ExitCode == 0 ? ParseDependencyPaths(result.StandardOutput, package.Id) : [];
+        }
+        catch (PackageSourceException)
+        {
+            // Ownership is supplemental information; keep the vulnerability result if the graph query fails.
+            return [];
+        }
+    }
+
+    private static IReadOnlyList<PackageDependencyPath> ParseDependencyPaths(string output, string packageId)
+    {
+        var paths = new List<PackageDependencyPath>();
+        var path = new List<string>();
+
+        foreach (string line in output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            int connector = line.IndexOf("──", StringComparison.Ordinal);
+            if (connector < 0)
+            {
+                continue;
+            }
+
+            int indentation = line.TakeWhile(char.IsWhiteSpace).Count();
+            int depth = Math.Max(0, (indentation - 2) / 4);
+            if (path.Count > depth)
+            {
+                path.RemoveRange(depth, path.Count - depth);
+            }
+
+            string node = line[(connector + 2)..].Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
+            string id = node.Split('@', 2)[0];
+            path.Add(id);
+
+            if (string.Equals(id, packageId, StringComparison.OrdinalIgnoreCase))
+            {
+                paths.Add(new PackageDependencyPath(path.ToList()));
+            }
+        }
+
+        return paths.Distinct().ToList();
     }
 
     private async Task<IReadOnlyList<RestoreDiagnostic>> RestoreAsync(SolutionInfo solution, CancellationToken cancellationToken)

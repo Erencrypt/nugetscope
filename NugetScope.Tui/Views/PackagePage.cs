@@ -144,7 +144,7 @@ internal sealed class PackagePage : View
                     _state.Unused?.Skipped.GetValueOrDefault(full.Project)));
                 break;
             case { Package: { } package }:
-                _details.ShowLines(PackageDetailFormatter.Format(package, _state.CompletedChecks));
+                _details.ShowLines(PackageDetailFormatter.Format(package, _state.CompletedChecks, _state.Packages));
                 break;
         }
     }
