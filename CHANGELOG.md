@@ -2,6 +2,15 @@
 
 All notable changes to nugetscope are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-13
+
+### Added
+
+- Scrollbars appear in package tables, details, and long-content pickers and dialogs when their content overflows.
+- Vulnerability scans now include vulnerable transitive packages even when transitive packages are hidden in the dashboard.
+- Vulnerable transitive package details show dependency paths and their direct package's details list vulnerable transitive dependencies.
+- Vulnerable transitive packages can be pinned with a reviewed direct reference when no newer parent package is available; updating a newer parent is offered first.
+
 ## [0.4.0] - 2026-12-07
 
 ### Changed
@@ -40,6 +49,7 @@ First release.
 - Updates from the dashboard, CPM-aware, with a preview of the files that will change.
 - Headless CI mode with JSON / text reports and meaningful exit codes.
 
+[0.5.0]: https://github.com/Erencrypt/nugetscope/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Erencrypt/nugetscope/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Erencrypt/nugetscope/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Erencrypt/nugetscope/compare/v0.1.0...v0.2.0

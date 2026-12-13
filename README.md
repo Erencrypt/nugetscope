@@ -17,11 +17,11 @@ Point it at a `.sln` or `.slnx` and it shows every package used by every project
 - **Solution-wide view.** Every package across all projects, grouped by project (the default) or by package.
 - **Status tabs.** All, Any issue, Vulnerable, Outdated, Deprecated, Mismatch and Possibly unused, each with a count and its own search.
 - **Possibly unused packages.** A best-effort hint for direct references that no code in the project appears to use.
-- **Details pane.** Versions per project, vulnerability severities with advisory links, deprecation reasons and suggested alternatives, and a version-mismatch table showing which projects are behind.
+- **Details pane.** Versions per project, vulnerability severities with advisory links, dependency paths for vulnerable transitive packages, deprecation reasons and suggested alternatives, and a version-mismatch table showing which projects are behind.
 - **Honest statuses.** If a check couldn't run (for example, a feed was unreachable), the status shows `?` instead of claiming "up to date".
-- **Safe updates.** Pick a version, review the exact file edits, then confirm. Works with Central Package Management (`Directory.Packages.props`) and `VersionOverride`.
+- **Safe updates.** Pick a version, review the exact file edits, then confirm. Works with Central Package Management (`Directory.Packages.props`) and `VersionOverride`. For a vulnerable transitive package, update its parent first when a newer version is available, or pin a selected version with a reviewed direct reference.
 - **Bulk updates by policy.** Update many packages at once: choose patch, minor or latest stable, and every package gets a target version. Override any single package by hand.
-- **Transitive packages.** Toggle them on to see, for example, vulnerable packages pulled in indirectly.
+- **Transitive packages.** Toggle them on to see all packages pulled in indirectly. Vulnerable transitive packages remain visible when the toggle is off, with the direct dependency paths that bring them in.
 - **Restore problems surfaced.** Projects that fail to restore show their errors instead of silently missing from the list.
 - **CI mode.** `--json`, `--markdown` and `--fail-on` for pipelines.
 - **Markdown export.** Save the results as a report to share, from the dashboard (`Ctrl+S`) or the command line.

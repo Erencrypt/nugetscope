@@ -44,7 +44,7 @@ The file is left alone, and the plan says why, when:
 | The raw text differs from the parsed value (e.g. XML entities)   | The edit can't be done exactly                                      |
 | The file isn't valid XML, or no version is found                 | Nothing safe to edit                                                |
 | The value is already the target version                          | Nothing to do                                                       |
-| The package is only transitive in that project                   | There is no declaration; add a direct reference first               |
+| The package is only transitive in that project                   | A regular update has no declaration; vulnerable pins can add a reviewed direct reference |
 
 ### 4. Confirmation
 
@@ -59,6 +59,12 @@ The dialog lists each file, the old and new value, the projects affected (includ
 - After a successful update, nugetscope restores and rescans.
 
 **Why not `dotnet add package` or `dotnet package update`?** On SDK 10.0.404 they reformat the attributes of every `PackageReference` in the file, drop the final newline of `Directory.Packages.props`, replace `$(Property)` versions with literal values, and (`package update`) restore immediately without a preview. Editing only the version text avoids all of that.
+
+### Pinning a vulnerable transitive package
+
+Vulnerability checks include transitive packages even when the dashboard's transitive toggle is off. nugetscope uses `dotnet nuget why` to show the direct package paths that bring a vulnerable package into each project. If an owner package has a newer version, updating that package is offered first.
+
+When no newer owner version is available (or the outdated check couldn't complete), you can choose a version for a direct pin. nugetscope previews the exact project-file changes and applies them only after confirmation. With Central Package Management, it adds a `PackageReference` and adds or updates the matching `PackageVersion` when the central version file can be identified safely. The version picker doesn't identify which versions fix a given advisory, so check the advisory and select a fixed version. nugetscope restores and rescans after applying the pin.
 
 ## Bulk updates
 
