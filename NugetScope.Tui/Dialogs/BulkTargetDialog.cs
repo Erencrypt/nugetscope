@@ -56,6 +56,7 @@ internal sealed class BulkTargetDialog : Dialog<IReadOnlyList<BulkTarget>>
             Width = Dim.Fill(),
             Height = Dim.Fill(),
             FullRowSelect = true,
+            ViewportSettings = ViewportSettingsFlags.HasScrollBars,
         };
         _table.Table = new EnumerableTableSource<BulkTarget>(_targets, new Dictionary<string, Func<BulkTarget, object>>
         {

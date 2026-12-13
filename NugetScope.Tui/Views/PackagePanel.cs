@@ -55,6 +55,7 @@ internal sealed class PackagePanel : FrameView
             Width = Dim.Fill(),
             Height = Dim.Fill(),
             FullRowSelect = true,
+            ViewportSettings = ViewportSettingsFlags.HasScrollBars,
         };
         _table.Style.GetOrCreateColumnStyle(StatusColumn).ColorGetter = GetStatusCellScheme;
 

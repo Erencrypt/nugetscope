@@ -23,6 +23,7 @@ internal sealed class DetailPane : FrameView
         {
             Width = Dim.Fill(),
             Height = Dim.Fill(),
+            ViewportSettings = ViewportSettingsFlags.HasScrollBars,
         };
 
         // ListView supports horizontal scrolling but leaves Left/Right unbound; wide table rows need it.

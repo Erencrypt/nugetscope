@@ -37,6 +37,7 @@ internal sealed class BulkPackagePickerDialog : Dialog<IReadOnlyList<PackageSumm
             Width = Dim.Fill(),
             Height = Dim.Fill(),
             FullRowSelect = true,
+            ViewportSettings = ViewportSettingsFlags.HasScrollBars,
         };
         var rows = new EnumerableTableSource<PackageChoice>(_choices, new Dictionary<string, Func<PackageChoice, object>>
         {

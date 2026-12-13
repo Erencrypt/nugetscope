@@ -26,6 +26,7 @@ internal sealed class SolutionPickerDialog : Dialog<string>
         {
             Width = Dim.Fill(0, widestName + 2),
             Height = Math.Min(paths.Count, MaxVisibleItems),
+            ViewportSettings = ViewportSettingsFlags.HasVerticalScrollBar,
         };
         _list.SetSource(names);
         _list.Value = 0;

@@ -36,6 +36,7 @@ internal sealed class VersionPickerDialog : Dialog<string>
             Y = Pos.Bottom(descriptionLabel) + 1,
             Width = Dim.Fill(0, widestLabel + 2),
             Height = Math.Min(labels.Count, MaxVisibleItems),
+            ViewportSettings = ViewportSettingsFlags.HasVerticalScrollBar,
         };
         _list.SetSource(items);
         _list.Value = selectedIndex;
