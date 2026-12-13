@@ -66,6 +66,22 @@ public sealed class PackageUpdaterTests : IDisposable
         Assert.Contains("1.0.0", File.ReadAllText(unchanged));
     }
 
+    [Fact]
+    public void Does_not_overwrite_a_file_changed_since_a_package_item_addition_was_planned()
+    {
+        string path = WriteWithBom("A.csproj", "<Project />");
+        string expected = File.ReadAllText(path);
+        string planned = ProjectFilePackageAdder.Add(expected, "PackageReference", "Leaf", "2.0.0");
+        var plan = new PackageUpdatePlan("Leaf", "2.0.0", [], [])
+        {
+            Additions = [new PlannedFileAddition(path, expected, planned, "<PackageReference Include=\"Leaf\" Version=\"2.0.0\" />", [])],
+        };
+        File.WriteAllText(path, "<Project><PropertyGroup /></Project>");
+
+        Assert.Throws<PackageUpdateException>(() => PackageUpdater.Apply(plan));
+        Assert.Equal("<Project><PropertyGroup /></Project>", File.ReadAllText(path));
+    }
+
     private string WriteWithBom(string name, string content)
     {
         string path = Path.Combine(_repo.Path, name);

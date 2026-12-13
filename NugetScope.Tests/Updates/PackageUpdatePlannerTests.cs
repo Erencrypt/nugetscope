@@ -57,6 +57,47 @@ public sealed class PackageUpdatePlannerTests : IDisposable
         Assert.Contains(plan.Notes, n => n.StartsWith("Broken:"));
     }
 
+    [Fact]
+    public async Task Transitive_pin_adds_a_versioned_reference_and_applies_it()
+    {
+        const string original = "<Project>\r\n  <ItemGroup>\r\n    <PackageReference Include=\"Parent\" Version=\"1.0.0\" />\r\n  </ItemGroup>\r\n</Project>\r\n";
+        ProjectInfo project = Project("Pin", original);
+        var evaluator = new FakeProjectEvaluator().On(project.FilePath, new ProjectEvaluation(
+            false,
+            [new EvaluatedPackageItem("Parent", "1.0.0", null, project.FilePath)],
+            []));
+
+        PackageUpdatePlan plan = await new PackageUpdatePlanner(evaluator).PlanTransitivePinAsync(
+            "Leaf", [project], new Dictionary<ProjectInfo, IReadOnlyList<string>> { [project] = ["net10.0"] }, "2.0.0", Ct);
+
+        PlannedFileAddition addition = Assert.Single(plan.Additions);
+        Assert.Contains("<PackageReference Include=\"Leaf\" Version=\"2.0.0\" />", addition.NewText);
+        Assert.Contains("\r\n", addition.NewText);
+        PackageUpdater.Apply(plan);
+
+        Assert.Equal(addition.NewText, File.ReadAllText(project.FilePath));
+    }
+
+    [Fact]
+    public async Task Transitive_pin_uses_the_central_version_file_when_CPM_is_enabled()
+    {
+        string props = _repo.CreateFile("Directory.Packages.props", "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"Parent\" Version=\"1.0.0\" />\n  </ItemGroup>\n</Project>\n");
+        ProjectInfo project = Project("CentralPin", "<Project>\n  <ItemGroup>\n    <PackageReference Include=\"Parent\" />\n  </ItemGroup>\n</Project>\n");
+        var evaluator = new FakeProjectEvaluator().On(project.FilePath, new ProjectEvaluation(
+            true,
+            [new EvaluatedPackageItem("Parent", null, null, project.FilePath)],
+            [new EvaluatedPackageItem("Parent", "1.0.0", null, props)]));
+
+        PackageUpdatePlan plan = await new PackageUpdatePlanner(evaluator).PlanTransitivePinAsync(
+            "Leaf", [project], new Dictionary<ProjectInfo, IReadOnlyList<string>> { [project] = ["net10.0"] }, "2.0.0", Ct);
+
+        Assert.Equal(2, plan.Additions.Count);
+        PackageUpdater.Apply(plan);
+
+        Assert.Contains("<PackageReference Include=\"Leaf\" />", File.ReadAllText(project.FilePath));
+        Assert.Contains("<PackageVersion Include=\"Leaf\" Version=\"2.0.0\" />", File.ReadAllText(props));
+    }
+
     private ProjectInfo Project(string name, string content = "<Project />") =>
         new(name, _repo.CreateFile($"{name}/{name}.csproj", content), null);
 

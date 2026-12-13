@@ -75,6 +75,40 @@ public sealed class DotnetCliPackageSourceTests
     }
 
     [Fact]
+    public async Task ScanAsync_IncludesAndRetainsVulnerableTransitivesWithoutTheTransitiveOption()
+    {
+        string projectPath = FixtureFile.RepoProject("A");
+        string jsonProjectPath = projectPath.Replace('\\', '/');
+        string baseList = $$"""
+            { "version": 1, "projects": [ { "path": "{{jsonProjectPath}}", "frameworks": [ { "framework": "net10.0", "topLevelPackages": [ { "id": "Parent", "resolvedVersion": "1.0.0" } ] } ] } ] }
+            """;
+        string vulnerabilityList = $$"""
+            { "version": 1, "projects": [ { "path": "{{jsonProjectPath}}", "frameworks": [ { "framework": "net10.0", "transitivePackages": [ { "id": "Leaf", "resolvedVersion": "2.0.0", "vulnerabilities": [ { "severity": "High", "advisoryurl": "https://example.invalid/advisory" } ] } ] } ] } ] }
+            """;
+        const string dependencyTree = """
+            Project 'A' has the following dependency graph(s) for 'Leaf':
+
+              [net10.0]
+              └── Parent@1.0.0 (>= 1.0.0)
+                  └── Leaf@2.0.0 (>= 2.0.0)
+            """;
+        var runner = new FakeProcessRunner()
+            .OnList(Ok(baseList))
+            .OnList("--vulnerable", Ok(vulnerabilityList))
+            .On(args => args[0] == "nuget" && args[1] == "why", () => Ok(dependencyTree));
+
+        PackageScanResult result = await ScanAsync(runner, new PackageScanOptions(
+            Restore: false,
+            Checks: PackageChecks.Vulnerable));
+
+        PackageReference leaf = Assert.Single(result.Projects[0].Packages, package => package.Id == "Leaf");
+        Assert.True(leaf.IsTransitive);
+        Assert.Single(leaf.Vulnerabilities);
+        Assert.Equal(["Parent", "Leaf"], Assert.Single(leaf.DependencyPaths).PackageIds);
+        Assert.Contains(runner.Calls, call => call.Contains("--vulnerable") && call.Contains("--include-transitive"));
+    }
+
+    [Fact]
     public async Task ScanAsync_MapsOutputOntoSolutionProjectsWithProblems()
     {
         var result = await ScanAsync(RunnerWithCapturedOutput());
