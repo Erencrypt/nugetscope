@@ -60,6 +60,33 @@ public static class ProjectFilePackageAdder
             return updated;
         }
 
+        if (root.IsEmpty)
+        {
+            int rootStart = Offset(text, root);
+            int rootTagEnd = text.IndexOf('>', rootStart);
+            int slash = rootTagEnd < 0 ? -1 : text.LastIndexOf('/', rootTagEnd);
+            if (slash < rootStart || text[(slash + 1)..rootTagEnd].Any(character => !char.IsWhiteSpace(character)))
+            {
+                throw new PackageUpdateException("Could not expand the self-closing project element safely.");
+            }
+
+            int selfClosingLineStart = text.LastIndexOf('\n', rootStart);
+            selfClosingLineStart = selfClosingLineStart < 0 ? 0 : selfClosingLineStart + 1;
+            string selfClosingRootIndent = new(text[selfClosingLineStart..rootStart].TakeWhile(char.IsWhiteSpace).ToArray());
+            string openingTag = text[rootStart..slash].TrimEnd() + ">";
+            string groupIndent = selfClosingRootIndent + "  ";
+            string itemIndent = groupIndent + "  ";
+            string expanded = text[..rootStart]
+                + openingTag + newline
+                + groupIndent + "<ItemGroup>" + newline
+                + itemIndent + itemText + newline
+                + groupIndent + "</ItemGroup>" + newline
+                + selfClosingRootIndent + $"</{root.Name.LocalName}>"
+                + text[(rootTagEnd + 1)..];
+            Validate(expanded);
+            return expanded;
+        }
+
         int rootClose = text.LastIndexOf("</" + root.Name.LocalName, StringComparison.Ordinal);
         if (rootClose < 0)
         {
