@@ -85,6 +85,14 @@ internal static class UpdateFormatter
                     .AppendLine($"  {edit.Declaration.Kind}: {edit.OldValue} → {edit.NewValue}")
                     .AppendLine($"  Projects: {string.Join(", ", edit.AffectedProjects.Select(p => p.Name))}");
             }
+
+            foreach (PlannedFileAddition addition in plan.Additions)
+            {
+                text.AppendLine()
+                    .AppendLine(Path.GetRelativePath(solutionDirectory, addition.FilePath))
+                    .AppendLine($"  Add: {addition.ItemText}")
+                    .AppendLine($"  Projects: {string.Join(", ", addition.AffectedProjects.Select(p => p.Name))}");
+            }
         }
         else
         {
@@ -105,10 +113,10 @@ internal static class UpdateFormatter
 
     public static IReadOnlyList<DetailLine> FormatPlans(IReadOnlyList<PackageUpdatePlan> plans, string solutionDirectory)
     {
-        int editCount = plans.Sum(plan => plan.Edits.Count);
+        int editCount = plans.Sum(plan => plan.Edits.Count + plan.Additions.Count);
         var lines = new List<DetailLine>
         {
-            new($"Update {plans.Count} package(s); {editCount} version edit(s) across the solution."),
+            new($"Update {plans.Count} package(s); {editCount} file change(s) across the solution."),
         };
 
         foreach (PackageUpdatePlan plan in plans)
@@ -123,6 +131,13 @@ internal static class UpdateFormatter
                     lines.Add(new DetailLine(Path.GetRelativePath(solutionDirectory, edit.Declaration.FilePath)));
                     lines.Add(new DetailLine($"  {edit.Declaration.Kind}: {edit.OldValue} -> {edit.NewValue}"));
                     lines.Add(new DetailLine($"  Projects: {string.Join(", ", edit.AffectedProjects.Select(project => project.Name))}"));
+                }
+
+                foreach (PlannedFileAddition addition in plan.Additions)
+                {
+                    lines.Add(new DetailLine(Path.GetRelativePath(solutionDirectory, addition.FilePath)));
+                    lines.Add(new DetailLine($"  Add: {addition.ItemText}"));
+                    lines.Add(new DetailLine($"  Projects: {string.Join(", ", addition.AffectedProjects.Select(project => project.Name))}"));
                 }
             }
             else

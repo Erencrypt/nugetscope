@@ -9,5 +9,8 @@ public sealed record PackageUpdatePlan(
     IReadOnlyList<PlannedEdit> Edits,
     IReadOnlyList<string> Notes)
 {
-    public bool HasChanges => Edits.Count > 0;
+    /// <summary>Package reference items that will be added to project files.</summary>
+    public IReadOnlyList<PlannedFileAddition> Additions { get; init; } = [];
+
+    public bool HasChanges => Edits.Count > 0 || Additions.Count > 0;
 }

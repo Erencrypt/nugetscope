@@ -400,12 +400,97 @@ internal sealed class MainWindow : Window
 
         if (row.UpdateProjects.Count == 0)
         {
-            MessageBox.Query(_app, "Update", $"{package.Id} is only a transitive dependency here. Add a direct reference to update it.", "_OK");
+            if (!package.IsTransitiveOnly || !package.Status.HasFlag(PackageStatus.Vulnerable))
+            {
+                MessageBox.Query(_app, "Update", $"{package.Id} is only a transitive dependency here.", "_OK");
+                return;
+            }
+
+            StartTransitivePin(package);
             return;
         }
 
         _isUpdating = true;
         _ = UpdateAsync(package, row.UpdateProjects);
+    }
+
+    private void StartTransitivePin(PackageSummary package)
+    {
+        IReadOnlyCollection<ProjectInfo> projects = package.Usages
+            .Where(usage => usage.IsTransitive && usage.IsVulnerable)
+            .Select(usage => usage.Project)
+            .Distinct()
+            .ToList();
+        var targetFrameworks = package.Usages
+            .Where(usage => usage.IsTransitive && usage.IsVulnerable)
+            .GroupBy(usage => usage.Project)
+            .ToDictionary(
+                group => group.Key,
+                group => (IReadOnlyList<string>)group.SelectMany(usage => usage.TargetFrameworks)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList());
+
+        var owners = package.Usages
+            .Where(usage => usage.IsTransitive && usage.IsVulnerable)
+            .SelectMany(usage => usage.DependencyPaths.Select(path => (usage.Project, OwnerId: path.PackageIds.FirstOrDefault())))
+            .Where(path => path.OwnerId is not null)
+            .Select(path => _state.Packages.FirstOrDefault(candidate =>
+                string.Equals(candidate.Id, path.OwnerId, StringComparison.OrdinalIgnoreCase)
+                && candidate.Usages.Any(usage => usage.Project == path.Project && !usage.IsTransitive)))
+            .OfType<PackageSummary>()
+            .Distinct()
+            .ToList();
+        PackageSummary? ownerWithUpdate = _state.CompletedChecks.HasFlag(PackageChecks.Outdated)
+            ? owners.FirstOrDefault(owner => owner.Status.HasFlag(PackageStatus.Outdated))
+            : null;
+
+        if (ownerWithUpdate is not null)
+        {
+            IReadOnlyList<ProjectInfo> ownerProjects = ownerWithUpdate.Usages
+                .Where(usage => !usage.IsTransitive)
+                .Select(usage => usage.Project)
+                .Distinct()
+                .ToList();
+            int? choice = MessageBox.Query(
+                _app,
+                "Vulnerable transitive package",
+                $"{ownerWithUpdate.Id} has a newer version available and brings in vulnerable {package.Id}. Updating the parent is the preferred first step.",
+                "_Update parent",
+                "_Pin transitive package",
+                "_Cancel");
+
+            if (choice == 0)
+            {
+                _isUpdating = true;
+                _ = UpdateAsync(ownerWithUpdate, ownerProjects);
+                return;
+            }
+
+            if (choice != 1)
+            {
+                return;
+            }
+        }
+        else
+        {
+            string checkNote = _state.CompletedChecks.HasFlag(PackageChecks.Outdated)
+                ? "No newer owner package version was found, or its dependency path could not be determined."
+                : "Owner package update availability is unknown because the outdated check did not complete.";
+            int? choice = MessageBox.Query(
+                _app,
+                "Pin vulnerable transitive package",
+                $"{checkNote}\nAdd {package.Id} as a direct reference to pin a selected version? This can affect dependency compatibility; review the file changes before applying.",
+                "_Pin transitive package",
+                "_Cancel");
+
+            if (choice != 0)
+            {
+                return;
+            }
+        }
+
+        _isUpdating = true;
+        _ = PinTransitiveAsync(package, projects, targetFrameworks);
     }
 
     private void StartBulkUpdate()
@@ -435,6 +520,26 @@ internal sealed class MainWindow : Window
     {
         string solutionDirectory = Path.GetDirectoryName(Path.GetFullPath(_solutionPath))!;
         bool applied = await Task.Run(() => _updateFlow.RunAsync(package, projects, solutionDirectory, SetBusy)).ConfigureAwait(false);
+
+        _app.Invoke(() =>
+        {
+            _isUpdating = false;
+            if (applied)
+            {
+                StartLoad();
+            }
+        });
+    }
+
+    private async Task PinTransitiveAsync(
+        PackageSummary package,
+        IReadOnlyCollection<ProjectInfo> projects,
+        IReadOnlyDictionary<ProjectInfo, IReadOnlyList<string>> targetFrameworks)
+    {
+        string solutionDirectory = Path.GetDirectoryName(Path.GetFullPath(_solutionPath))!;
+        bool applied = await Task.Run(() => _updateFlow.RunTransitivePinAsync(
+                package, projects, targetFrameworks, solutionDirectory, SetBusy))
+            .ConfigureAwait(false);
 
         _app.Invoke(() =>
         {

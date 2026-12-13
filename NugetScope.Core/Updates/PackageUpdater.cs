@@ -36,6 +36,23 @@ public static class PackageUpdater
             files.Add(file);
         }
 
+        foreach (PlannedFileAddition addition in plans.SelectMany(plan => plan.Additions))
+        {
+            TextFile file = ReadFile(addition.FilePath);
+            if (!string.Equals(file.Text, addition.ExpectedText, StringComparison.Ordinal))
+            {
+                throw new PackageUpdateException(
+                    $"{Path.GetFileName(file.Path)} changed since the preview. Nothing was written; reload and try again.");
+            }
+
+            files.Add(file with { Text = addition.NewText });
+        }
+
+        if (files.GroupBy(file => file.Path, PathNormalizer.Comparer).Any(group => group.Count() > 1))
+        {
+            throw new PackageUpdateException("The plan changes the same file in more than one way. Nothing was written; reload and try again.");
+        }
+
         var written = new List<string>();
         foreach (TextFile file in files)
         {

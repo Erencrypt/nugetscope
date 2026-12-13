@@ -69,6 +69,63 @@ internal sealed class PackageUpdateFlow(IApplication app, IPackageVersionSource 
         }
     }
 
+    /// <summary>Adds a direct reference to pin a vulnerable transitive package after version and file previews.</summary>
+    public async Task<bool> RunTransitivePinAsync(
+        PackageSummary package,
+        IReadOnlyCollection<ProjectInfo> projects,
+        IReadOnlyDictionary<ProjectInfo, IReadOnlyList<string>> targetFrameworks,
+        string solutionDirectory,
+        Action<string?> setBusy)
+    {
+        try
+        {
+            await app.InvokeAsync(() => setBusy($"Fetching versions of {package.Id}...")).ConfigureAwait(false);
+            PackageVersionList versions = await versionSource.GetVersionsAsync(package.Id, solutionDirectory).ConfigureAwait(false);
+
+            string? target = await app.InvokeAsync(() =>
+            {
+                setBusy(null);
+                return PickVersion(
+                    package,
+                    projects,
+                    versions,
+                    $"Adds a direct reference to {package.Id} in {projects.Count} project(s). Choose a version that fixes the advisory; the list does not identify fixed versions. Review the file preview before applying.");
+            }).ConfigureAwait(false);
+
+            if (target is null)
+            {
+                return false;
+            }
+
+            await app.InvokeAsync(() => setBusy($"Planning a direct reference for {package.Id}...")).ConfigureAwait(false);
+            PackageUpdatePlan plan = await planner.PlanTransitivePinAsync(
+                package.Id, projects, targetFrameworks, target).ConfigureAwait(false);
+
+            bool confirmed = await app.InvokeAsync(() =>
+            {
+                setBusy(null);
+                return Confirm(plan, solutionDirectory);
+            }).ConfigureAwait(false);
+
+            if (!confirmed)
+            {
+                return false;
+            }
+
+            PackageUpdater.Apply(plan);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            await app.InvokeAsync(() =>
+            {
+                setBusy(null);
+                MessageBox.ErrorQuery(app, "Pin transitive package failed", ex.Message, "_OK");
+            }).ConfigureAwait(false);
+            return false;
+        }
+    }
+
     /// <summary>Plans several package updates and applies them only after one combined confirmation.</summary>
     public async Task<bool> RunBulkAsync(
         IReadOnlyList<PackageSummary> candidates,
@@ -161,7 +218,11 @@ internal sealed class PackageUpdateFlow(IApplication app, IPackageVersionSource 
         return dialog.Result;
     }
 
-    private string? PickVersion(PackageSummary package, IReadOnlyCollection<ProjectInfo> projects, PackageVersionList versions)
+    private string? PickVersion(
+        PackageSummary package,
+        IReadOnlyCollection<ProjectInfo> projects,
+        PackageVersionList versions,
+        string? context = null)
     {
         string problems = string.Join("\n", versions.Problems.Select(p => p.Message));
 
@@ -172,7 +233,7 @@ internal sealed class PackageUpdateFlow(IApplication app, IPackageVersionSource 
         }
 
         string? latest = UpdateFormatter.LatestFor(package, projects);
-        string description = UpdateFormatter.DescribeScope(package, projects)
+        string description = (context ?? UpdateFormatter.DescribeScope(package, projects))
             + (problems.Length > 0 ? $"\nSome sources failed:\n{problems}" : "");
 
         using var dialog = new VersionPickerDialog(
