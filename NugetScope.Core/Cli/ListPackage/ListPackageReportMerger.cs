@@ -21,6 +21,8 @@ internal static class ListPackageReportMerger
                 .Select(package => ApplyStatus(package, status.GetValueOrDefault(new PackageKey(path, package.TargetFramework, package.Id))))
                 .ToList();
 
+            AddVulnerablePackagesMissingFromBase(packages, path, statusReports);
+
             projects[path] = project with { Packages = packages };
         }
 
@@ -29,9 +31,15 @@ internal static class ListPackageReportMerger
         {
             foreach ((string path, ListedProject statusProject) in report.Projects)
             {
-                projects[path] = projects.TryGetValue(path, out ListedProject? existing)
-                    ? existing with { Problems = existing.Problems.Concat(statusProject.Problems).Distinct().ToList() }
-                    : statusProject with { Packages = [] };
+                if (projects.TryGetValue(path, out ListedProject? existing))
+                {
+                    projects[path] = existing with { Problems = existing.Problems.Concat(statusProject.Problems).Distinct().ToList() };
+                }
+                else
+                {
+                    var vulnerablePackages = statusProject.Packages.Where(package => package.Vulnerabilities.Count > 0).ToList();
+                    projects[path] = statusProject with { Packages = vulnerablePackages };
+                }
             }
         }
 
@@ -41,6 +49,26 @@ internal static class ListPackageReportMerger
             .ToList();
 
         return new ListPackageReport(projects, solutionProblems);
+    }
+
+    private static void AddVulnerablePackagesMissingFromBase(
+        List<PackageReference> packages,
+        string projectPath,
+        IReadOnlyList<ListPackageReport> statusReports)
+    {
+        var existing = packages
+            .Select(package => new PackageKey(projectPath, package.TargetFramework, package.Id))
+            .ToHashSet(PackageKey.Comparer);
+
+        foreach (PackageReference package in statusReports
+                     .SelectMany(report => report.Projects.GetValueOrDefault(projectPath)?.Packages ?? [])
+                     .Where(package => package.Vulnerabilities.Count > 0))
+        {
+            if (existing.Add(new PackageKey(projectPath, package.TargetFramework, package.Id)))
+            {
+                packages.Add(package);
+            }
+        }
     }
 
     private static Dictionary<PackageKey, PackageReference> IndexStatus(IReadOnlyList<ListPackageReport> statusReports)

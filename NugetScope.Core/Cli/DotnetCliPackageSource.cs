@@ -80,7 +80,9 @@ public sealed class DotnetCliPackageSource(IProcessRunner processRunner) : IPack
         PackageScanOptions options,
         CancellationToken cancellationToken)
     {
-        var arguments = ListPackageArguments.Build(solution.FilePath, query, options.IncludeTransitive);
+        // Vulnerability reporting always includes transitive packages, even when the dashboard hides them.
+        bool includeTransitive = options.IncludeTransitive || query == ListPackageQuery.Vulnerable;
+        var arguments = ListPackageArguments.Build(solution.FilePath, query, includeTransitive);
         ProcessResult result = await RunDotnetAsync(arguments, solution, cancellationToken).ConfigureAwait(false);
 
         try
